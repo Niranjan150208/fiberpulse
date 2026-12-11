@@ -67,10 +67,22 @@ def inject_custom_css() -> None:
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
         }}
 
-        .block-container {{
-            padding-top: 1.1rem;
+        header[data-testid="stHeader"] {{
+            background: rgba(11, 15, 20, 0.88);
+            backdrop-filter: blur(6px);
+        }}
+
+        .block-container, [data-testid="stMainBlockContainer"] {{
+            padding-top: 3.85rem;
             padding-bottom: 2rem;
             max-width: 1440px;
+        }}
+
+        div[data-testid="stVerticalBlockBorderWrapper"] {{
+            background: {BG_CARD};
+            border: 1px solid {BORDER_SUBTLE};
+            border-radius: 12px;
+            padding: 0.75rem 0.9rem;
         }}
 
         /* Simulated data banner */
@@ -586,12 +598,12 @@ def build_timeseries_figure(
     fig.update_layout(
         paper_bgcolor=BG_CARD,
         plot_bgcolor=BG_MAIN,
-        height=360,
-        margin=dict(l=16, r=16, t=36, b=16),
+        height=385,
+        margin=dict(l=16, r=16, t=64, b=16),
         legend=dict(
             orientation="h",
             yanchor="bottom",
-            y=1.06,
+            y=1.14,
             xanchor="left",
             x=0,
             font=dict(color=TEXT_PRIMARY, size=11),
@@ -845,19 +857,18 @@ def main() -> None:
 
         with map_col:
             faulty_branch_map = active_alert.branch_id if active_alert is not None else None
-            st.markdown(
-                '<div class="fp-card" style="padding:0.75rem 0.9rem 0.4rem 0.9rem;">'
-                '<div style="font-weight:600; font-size:0.98rem; margin-bottom:0.35rem;">'
-                '🗺️ PON Optical Topology Map (Simulated Neighborhood Grid)</div>',
-                unsafe_allow_html=True,
-            )
-            map_fig = build_network_map_figure(
-                graph=graph,
-                telemetry_minute=tm_now,
-                faulty_branch=faulty_branch_map,
-            )
-            st.plotly_chart(map_fig, width="stretch", config={"displayModeBar": False})
-            st.markdown("</div>", unsafe_allow_html=True)
+            with st.container(border=True):
+                st.markdown(
+                    '<div style="font-weight:600; font-size:0.98rem; margin-bottom:0.35rem;">'
+                    '🗺️ PON Optical Topology Map (Simulated Neighborhood Grid)</div>',
+                    unsafe_allow_html=True,
+                )
+                map_fig = build_network_map_figure(
+                    graph=graph,
+                    telemetry_minute=tm_now,
+                    faulty_branch=faulty_branch_map,
+                )
+                st.plotly_chart(map_fig, width="stretch", config={"displayModeBar": False})
 
         with alert_col:
             if active_alert is None:
@@ -916,37 +927,36 @@ def main() -> None:
 
         # Bottom Time-Series Chart + Replay Slider
         focus_branch = st.session_state.get("focus_branch") or "SPL2_18"
-        st.markdown('<div class="fp-card">', unsafe_allow_html=True)
-        r_col1, r_col2, r_col3 = st.columns([0.55, 0.55, 4.0])
-        with r_col1:
-            if st.button("▶ Play" if not st.session_state.get("playing") else "⏸ Pause", width="stretch"):
-                st.session_state["playing"] = not st.session_state.get("playing", False)
-                st.rerun()
-        with r_col2:
-            if st.button("⏭ +5m", width="stretch"):
-                st.session_state["playing"] = False
-                st.session_state["replay_minute"] = min(config.DEFAULT_DURATION_MIN - 1, cur_min + 5)
-                st.rerun()
-        with r_col3:
-            new_min = st.slider(
-                "Time-series replay (minute)",
-                min_value=0,
-                max_value=config.DEFAULT_DURATION_MIN - 1,
-                value=cur_min,
-                key="replay_slider",
-            )
-            if new_min != cur_min:
-                st.session_state["replay_minute"] = new_min
-                st.session_state["playing"] = False
+        with st.container(border=True):
+            r_col1, r_col2, r_col3 = st.columns([0.55, 0.55, 4.0])
+            with r_col1:
+                if st.button("▶ Play" if not st.session_state.get("playing") else "⏸ Pause", width="stretch"):
+                    st.session_state["playing"] = not st.session_state.get("playing", False)
+                    st.rerun()
+            with r_col2:
+                if st.button("⏭ +5m", width="stretch"):
+                    st.session_state["playing"] = False
+                    st.session_state["replay_minute"] = min(config.DEFAULT_DURATION_MIN - 1, cur_min + 5)
+                    st.rerun()
+            with r_col3:
+                new_min = st.slider(
+                    "Time-series replay (minute)",
+                    min_value=0,
+                    max_value=config.DEFAULT_DURATION_MIN - 1,
+                    value=cur_min,
+                    key="replay_slider",
+                )
+                if new_min != cur_min:
+                    st.session_state["replay_minute"] = new_min
+                    st.session_state["playing"] = False
 
-        ts_fig = build_timeseries_figure(
-            telemetry=det.telemetry_annotated,
-            focus_branch=focus_branch,
-            current_minute=int(st.session_state["replay_minute"]),
-            alert_minute=det.first_alert_min,
-        )
-        st.plotly_chart(ts_fig, width="stretch", config={"displayModeBar": False})
-        st.markdown("</div>", unsafe_allow_html=True)
+            ts_fig = build_timeseries_figure(
+                telemetry=det.telemetry_annotated,
+                focus_branch=focus_branch,
+                current_minute=int(st.session_state["replay_minute"]),
+                alert_minute=det.first_alert_min,
+            )
+            st.plotly_chart(ts_fig, width="stretch", config={"displayModeBar": False})
 
         # Step replay forward smoothly if playing
         if st.session_state.get("playing", False):
