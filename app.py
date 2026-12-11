@@ -78,11 +78,28 @@ def inject_custom_css() -> None:
             max-width: 1440px;
         }}
 
-        div[data-testid="stVerticalBlockBorderWrapper"] {{
+        div[data-testid="stPlotlyChart"] {{
             background: {BG_CARD};
             border: 1px solid {BORDER_SUBTLE};
             border-radius: 12px;
-            padding: 0.75rem 0.9rem;
+            padding: 0.45rem 0.55rem;
+            overflow: hidden;
+        }}
+
+        /* Compact one-line status strip above replay controls */
+        .status-strip {{
+            background: {BG_CARD};
+            border: 1px solid {BORDER_SUBTLE};
+            border-radius: 10px;
+            padding: 0.5rem 0.9rem;
+            margin: 0.45rem 0 0.65rem 0;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.65rem;
+            font-size: 0.85rem;
+            color: {TEXT_MUTED};
         }}
 
         /* Simulated data banner */
@@ -152,16 +169,16 @@ def inject_custom_css() -> None:
         }}
         .fp-alert-card {{
             background: {BG_CARD};
-            border: 1px solid rgba(248, 113, 113, 0.55);
-            box-shadow: 0 0 24px rgba(248, 113, 113, 0.14);
+            border: 1px solid rgba(248, 113, 113, 0.65);
+            box-shadow: 0 0 24px rgba(248, 113, 113, 0.16);
             border-radius: 12px;
             padding: 1rem 1.15rem;
             margin-bottom: 0.85rem;
-            animation: fadeSlideIn 0.4s ease-out;
+            animation: gentlePulseOnce 1.15s ease-out 1;
         }}
         .fp-alert-card.is-warning {{
-            border-color: rgba(251, 191, 36, 0.55);
-            box-shadow: 0 0 20px rgba(251, 191, 36, 0.10);
+            border-color: rgba(251, 191, 36, 0.60);
+            box-shadow: 0 0 20px rgba(251, 191, 36, 0.12);
         }}
 
         /* Status badges (always paired with icon + text) */
@@ -187,8 +204,8 @@ def inject_custom_css() -> None:
         .badge-red {{
             background: rgba(248, 113, 113, 0.16);
             color: {STATUS_RED};
-            border: 1px solid rgba(248, 113, 113, 0.48);
-            animation: pulseBadge 1.6s infinite ease-in-out;
+            border: 1px solid rgba(248, 113, 113, 0.50);
+            animation: gentlePulseOnce 1.15s ease-out 1;
         }}
 
         /* Monospace numbers & JSON */
@@ -219,9 +236,10 @@ def inject_custom_css() -> None:
             from {{ opacity: 0; transform: translateY(6px); }}
             to {{ opacity: 1; transform: translateY(0); }}
         }}
-        @keyframes pulseBadge {{
-            0%, 100% {{ box-shadow: 0 0 0 0 rgba(248, 113, 113, 0.40); }}
-            50% {{ box-shadow: 0 0 0 6px rgba(248, 113, 113, 0.0); }}
+        @keyframes gentlePulseOnce {{
+            0% {{ opacity: 0.65; box-shadow: 0 0 0 0 rgba(248, 113, 113, 0.55); }}
+            55% {{ opacity: 1; box-shadow: 0 0 0 10px rgba(248, 113, 113, 0.0); }}
+            100% {{ opacity: 1; box-shadow: 0 0 24px rgba(248, 113, 113, 0.16); }}
         }}
 
         @media (max-width: 768px) {{
@@ -286,6 +304,7 @@ def build_network_map_figure(
     graph: nx.DiGraph,
     telemetry_minute: pd.DataFrame,
     faulty_branch: Optional[str] = None,
+    fault_label: Optional[str] = None,
 ) -> go.Figure:
     """
     Build the interactive Plotly PON map at a specific replay minute.
@@ -415,6 +434,7 @@ def build_network_map_figure(
     if faulty_branch and faulty_branch in graph:
         fb_lon = graph.nodes[faulty_branch]["lon"]
         fb_lat = graph.nodes[faulty_branch]["lat"]
+        status_tag = f"■ ALERT: {faulty_branch}" + (f" ({fault_label})" if fault_label else "")
         fig.add_trace(
             go.Scatter(
                 x=[fb_lon],
@@ -422,12 +442,12 @@ def build_network_map_figure(
                 mode="markers+text",
                 name=f"Fault Point: {faulty_branch}",
                 marker=dict(
-                    color="rgba(248, 113, 113, 0.25)",
-                    size=26,
+                    color="rgba(248, 113, 113, 0.28)",
+                    size=28,
                     symbol="circle",
                     line=dict(color=STATUS_RED, width=2.5),
                 ),
-                text=[f"⚠ {faulty_branch}"],
+                text=[status_tag],
                 textposition="top center",
                 textfont=dict(color=STATUS_RED, size=12, family="JetBrains Mono"),
                 hovertext=f"Suspected Fault Splitter: {faulty_branch}",
@@ -491,6 +511,7 @@ def build_timeseries_figure(
     focus_branch: str,
     current_minute: int,
     alert_minute: Optional[int] = None,
+    fault_onset_minute: Optional[int] = None,
 ) -> go.Figure:
     """
     Build bottom time-series replay chart:
@@ -578,20 +599,31 @@ def build_timeseries_figure(
             col=1,
         )
 
-    # Current replay cursor
+    # Current replay cursor + Fault Onset & Detected vertical markers
     fig.add_vline(
         x=current_minute,
         line_width=2,
         line_dash="solid",
         line_color=ACCENT_CYAN,
     )
+    if fault_onset_minute is not None:
+        fig.add_vline(
+            x=fault_onset_minute,
+            line_width=1.8,
+            line_dash="dot",
+            line_color=STATUS_AMBER,
+            annotation_text=f"Fault onset @ min {fault_onset_minute}",
+            annotation_position="top left",
+            annotation_font_color=STATUS_AMBER,
+        )
     if alert_minute is not None:
         fig.add_vline(
             x=alert_minute,
             line_width=1.8,
             line_dash="dash",
             line_color=STATUS_RED,
-            annotation_text=f"Alert @ min {alert_minute}",
+            annotation_text=f"Detected @ min {alert_minute}",
+            annotation_position="bottom right",
             annotation_font_color=STATUS_RED,
         )
 
@@ -631,6 +663,7 @@ def run_and_store_scenario(
     noise_std_db: float,
     seed: int,
     jump_to_minute: Optional[int] = None,
+    jump_to_detected: bool = False,
 ) -> None:
     """Simulate a scenario, run Phase 2 detection, and store in session_state."""
     graph = get_cached_topology(config.DEFAULT_SEED)
@@ -655,7 +688,12 @@ def run_and_store_scenario(
     st.session_state["focus_branch"] = (
         det.predicted_branch or target_branch or "SPL2_18"
     )
-    if jump_to_minute is not None:
+    if jump_to_detected and det.detected and det.first_alert_min is not None:
+        offset = 1 if event_type == "fiber_cut" else 4
+        st.session_state["replay_minute"] = min(
+            config.DEFAULT_DURATION_MIN - 1, det.first_alert_min + offset
+        )
+    elif jump_to_minute is not None:
         st.session_state["replay_minute"] = min(
             config.DEFAULT_DURATION_MIN - 1, max(0, jump_to_minute)
         )
@@ -748,15 +786,14 @@ def main() -> None:
             with b_inject:
                 if st.button("⚡ Inject Fault", type="primary", width="stretch"):
                     inject_start = 40
-                    # Jump just past onset (or ~14 min after for gradual faults) so impact is instant
-                    preview_min = inject_start + (2 if selected_fault in ("fiber_cut", "construction_vibration") else 14)
                     run_and_store_scenario(
                         event_type=selected_fault,
                         target_branch=selected_branch,
                         start_min=inject_start,
                         noise_std_db=selected_noise,
                         seed=int(time.time()) % 10000,
-                        jump_to_minute=preview_min,
+                        jump_to_minute=inject_start + 10,
+                        jump_to_detected=True,
                     )
                     st.rerun()
             with b_reset:
@@ -777,15 +814,16 @@ def main() -> None:
         cur_min = int(st.session_state.get("replay_minute", 45))
 
         tm_now = det.telemetry_annotated[det.telemetry_annotated["minute"] == cur_min]
-        onts_online = int((tm_now["health_status"] != "Critical").sum())
+        onts_crit = int((tm_now["health_status"] == "Critical").sum())
+        onts_deg = int((tm_now["health_status"] == "Degraded").sum())
+        onts_online = len(tm_now) - onts_crit
         total_onts = len(tm_now)
         active_alert = det.minute_alerts.get(cur_min)
 
-        # Fallback: if fault is sustained/detected and replay is past first_alert_min
+        # Carry forward ongoing alert across brief vibration gaps once detected
         if active_alert is None and det.detected and det.first_alert_min is not None and cur_min >= det.first_alert_min:
-            # Show latest alert up to cur_min for continuous awareness of ongoing cut/fault
             earlier_mins = [m for m in det.minute_alerts if m <= cur_min]
-            if earlier_mins and sim.event_type == "fiber_cut":
+            if earlier_mins and sim.event_type != "no_event":
                 active_alert = det.minute_alerts[max(earlier_mins)]
 
         active_alerts_count = 1 if active_alert is not None else 0
@@ -803,13 +841,21 @@ def main() -> None:
         # Top KPI Strip
         k1, k2, k3, k4 = st.columns(4)
         with k1:
-            online_color = STATUS_GREEN if onts_online == total_onts else STATUS_RED
+            if onts_crit > 0:
+                online_color = STATUS_RED
+                online_sub = f"■ {onts_crit} ONTs Critical / LOS"
+            elif onts_deg > 0:
+                online_color = STATUS_AMBER
+                online_sub = f"▲ {onts_deg} ONTs Degraded (online)"
+            else:
+                online_color = STATUS_GREEN
+                online_sub = "● All ONTs above sensitivity"
             st.markdown(
                 f"""
                 <div class="kpi-card">
                     <div class="kpi-label">ONTs Online (Min {cur_min})</div>
                     <div class="kpi-value" style="color:{online_color};">{onts_online} / {total_onts}</div>
-                    <div class="kpi-sub">{"● All ONTs above sensitivity" if onts_online == total_onts else f"■ {total_onts - onts_online} ONTs in Critical / LOS"}</div>
+                    <div class="kpi-sub">{online_sub}</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -857,21 +903,30 @@ def main() -> None:
 
         with map_col:
             faulty_branch_map = active_alert.branch_id if active_alert is not None else None
-            with st.container(border=True):
-                st.markdown(
-                    '<div style="font-weight:600; font-size:0.98rem; margin-bottom:0.35rem;">'
-                    '🗺️ PON Optical Topology Map (Simulated Neighborhood Grid)</div>',
-                    unsafe_allow_html=True,
-                )
-                map_fig = build_network_map_figure(
-                    graph=graph,
-                    telemetry_minute=tm_now,
-                    faulty_branch=faulty_branch_map,
-                )
-                st.plotly_chart(map_fig, width="stretch", config={"displayModeBar": False})
+            fault_lbl_map = (
+                active_alert.predicted_event_type.replace("_", " ").upper()
+                if active_alert is not None
+                else None
+            )
+            st.markdown(
+                '<div style="font-weight:600; font-size:0.98rem; margin-bottom:0.4rem;">'
+                '🗺️ PON Optical Topology Map (Simulated Neighborhood Grid)</div>',
+                unsafe_allow_html=True,
+            )
+            map_fig = build_network_map_figure(
+                graph=graph,
+                telemetry_minute=tm_now,
+                faulty_branch=faulty_branch_map,
+                fault_label=fault_lbl_map,
+            )
+            st.plotly_chart(map_fig, width="stretch", config={"displayModeBar": False})
 
         with alert_col:
             if active_alert is None:
+                if sim.event_type != "no_event" and not det.detected and sim.target_branch == "SPL2_0":
+                    st.warning(
+                        "Branch **SPL2_0** only has **1 ONT** — FiberPulse intentionally treats single-ONT branches as structural blind spots (0% confidence) to avoid false branch dispatches when one home router powers off."
+                    )
                 st.markdown(
                     """
                     <div class="fp-card">
@@ -897,6 +952,11 @@ def main() -> None:
                     if active_alert.blind_spot
                     else "✓ Multi-ONT branch consensus"
                 )
+                delay_text = (
+                    f"{det.first_alert_min - sim.start_min} min"
+                    if (det.first_alert_min is not None and sim.start_min is not None)
+                    else "N/A"
+                )
                 st.markdown(
                     f"""
                     <div class="{card_cls}">
@@ -904,11 +964,13 @@ def main() -> None:
                         <div style="font-size:1.08rem; font-weight:700; margin-bottom:0.45rem;">
                             {active_alert.predicted_event_type.replace('_', ' ').title()} Detected
                         </div>
-                        <div style="font-size:0.88rem; color:#CBD5E1; line-height:1.55;">
-                            <strong>Location:</strong> <span class="mono">{active_alert.fault_point_label}</span><br/>
-                            <strong>Affected ONTs:</strong> <span class="mono">{active_alert.affected_ont_count}/{active_alert.branch_total_onts}</span>
+                        <div style="font-size:0.88rem; color:#CBD5E1; line-height:1.6;">
+                            <strong>Event Type:</strong> <span class="mono">{active_alert.predicted_event_type}</span><br/>
+                            <strong>Localized Branch:</strong> <span class="mono">{active_alert.fault_point_label}</span><br/>
+                            <strong>Affected ONTs:</strong> <span class="mono">{active_alert.affected_ont_count} / {active_alert.branch_total_onts}</span>
                             ({active_alert.affected_fraction * 100:.0f}%)<br/>
-                            <strong>Mean Rx Drop:</strong> <span class="mono">{active_alert.mean_rx_drop_db:+.2f} dB</span><br/>
+                            <strong>Detection Delay:</strong> <span class="mono">{delay_text}</span>
+                            <span style="color:#94A3B8;">(onset min {sim.start_min} → alert min {det.first_alert_min})</span><br/>
                             <strong>Sensing Confidence:</strong> <span class="mono" style="color:#22D3EE;">{active_alert.confidence_pct}%</span>
                             <span style="color:#94A3B8;">({blind_note})</span>
                         </div>
@@ -917,46 +979,70 @@ def main() -> None:
                     unsafe_allow_html=True,
                 )
                 st.markdown(
-                    "**Mock Ticket JSON (`Sent to Domain Controller — Simulated`)**"
+                    "**Mock Ticket JSON (`MOCK — not sent to a real controller`)**"
                 )
                 if det.mock_ticket is not None:
                     live_ticket = dict(det.mock_ticket)
                     live_ticket["predicted_event_type"] = active_alert.predicted_event_type
+                    live_ticket["detection_delay_min"] = (
+                        det.first_alert_min - sim.start_min
+                        if (det.first_alert_min is not None and sim.start_min is not None)
+                        else None
+                    )
                     live_ticket["replay_minute"] = cur_min
                     st.json(live_ticket)
 
-        # Bottom Time-Series Chart + Replay Slider
+        # Compact one-line status strip (replaces empty space above replay controls)
         focus_branch = st.session_state.get("focus_branch") or "SPL2_18"
-        with st.container(border=True):
-            r_col1, r_col2, r_col3 = st.columns([0.55, 0.55, 4.0])
-            with r_col1:
-                if st.button("▶ Play" if not st.session_state.get("playing") else "⏸ Pause", width="stretch"):
-                    st.session_state["playing"] = not st.session_state.get("playing", False)
-                    st.rerun()
-            with r_col2:
-                if st.button("⏭ +5m", width="stretch"):
-                    st.session_state["playing"] = False
-                    st.session_state["replay_minute"] = min(config.DEFAULT_DURATION_MIN - 1, cur_min + 5)
-                    st.rerun()
-            with r_col3:
-                new_min = st.slider(
-                    "Time-series replay (minute)",
-                    min_value=0,
-                    max_value=config.DEFAULT_DURATION_MIN - 1,
-                    value=cur_min,
-                    key="replay_slider",
-                )
-                if new_min != cur_min:
-                    st.session_state["replay_minute"] = new_min
-                    st.session_state["playing"] = False
+        scenario_lbl = sim.event_type.replace("_", " ").title()
+        state_lbl = (
+            f"■ ALERT ({active_alert.branch_id})"
+            if active_alert is not None
+            else "✓ Nominal"
+        )
+        st.markdown(
+            f"""
+            <div class="status-strip">
+                <div><strong>Scenario:</strong> <span class="mono" style="color:{TEXT_PRIMARY};">{scenario_lbl}</span></div>
+                <div><strong>Focus Branch:</strong> <span class="mono" style="color:{ACCENT_CYAN};">{focus_branch}</span></div>
+                <div><strong>Replay Minute:</strong> <span class="mono" style="color:{TEXT_PRIMARY};">{cur_min} / {config.DEFAULT_DURATION_MIN - 1}</span></div>
+                <div><strong>Status:</strong> <span class="mono" style="color:{STATUS_RED if active_alert else STATUS_GREEN};">{state_lbl}</span></div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
-            ts_fig = build_timeseries_figure(
-                telemetry=det.telemetry_annotated,
-                focus_branch=focus_branch,
-                current_minute=int(st.session_state["replay_minute"]),
-                alert_minute=det.first_alert_min,
+        # Bottom Time-Series Chart + Replay Slider
+        r_col1, r_col2, r_col3 = st.columns([0.55, 0.55, 4.0])
+        with r_col1:
+            if st.button("▶ Play" if not st.session_state.get("playing") else "⏸ Pause", width="stretch"):
+                st.session_state["playing"] = not st.session_state.get("playing", False)
+                st.rerun()
+        with r_col2:
+            if st.button("⏭ +5m", width="stretch"):
+                st.session_state["playing"] = False
+                st.session_state["replay_minute"] = min(config.DEFAULT_DURATION_MIN - 1, cur_min + 5)
+                st.rerun()
+        with r_col3:
+            new_min = st.slider(
+                "Time-series replay (minute)",
+                min_value=0,
+                max_value=config.DEFAULT_DURATION_MIN - 1,
+                value=cur_min,
+                key="replay_slider",
             )
-            st.plotly_chart(ts_fig, width="stretch", config={"displayModeBar": False})
+            if new_min != cur_min:
+                st.session_state["replay_minute"] = new_min
+                st.session_state["playing"] = False
+
+        ts_fig = build_timeseries_figure(
+            telemetry=det.telemetry_annotated,
+            focus_branch=focus_branch,
+            current_minute=int(st.session_state["replay_minute"]),
+            alert_minute=det.first_alert_min,
+            fault_onset_minute=sim.start_min if sim.event_type != "no_event" else None,
+        )
+        st.plotly_chart(ts_fig, width="stretch", config={"displayModeBar": False})
 
         # Step replay forward smoothly if playing
         if st.session_state.get("playing", False):
@@ -976,41 +1062,87 @@ def main() -> None:
             st.error(eval_error)
         elif eval_data is not None:
             sm = eval_data["summary_metrics"]
+            cond = eval_data.get("conditions", {})
             st.caption(
                 f"Computed from {eval_data['num_scenarios']} simulated scenarios "
                 f"({eval_data['num_fault_scenarios']} fault runs, {eval_data['num_no_event_scenarios']} no-event runs) "
-                f"under variable noise (`0.22–0.90 dB`), severity (`0.60–1.30x`), 20% overlapping events, "
-                f"and sparse 1-ONT blind-spot coverage. Generated `{eval_data['generated_utc']}`."
+                f"under variable noise (`{cond.get('noise_std_db_range', [0.28, 1.1])}` dB), "
+                f"severity (`{cond.get('severity_range', [0.35, 1.25])}`x), overlapping events, "
+                f"and unusual ONT baselines. Generated `{eval_data['generated_utc']}`."
             )
 
-            c1, c2, c3, c4, c5 = st.columns(5)
+            c1, c2, c3, c4, c5, c6 = st.columns(6)
             c1.metric("Detection Rate", f"{sm['detection_rate_pct']}%")
-            c2.metric("Branch Localization", f"{sm['correct_branch_localization_rate_pct']}%")
-            c3.metric("False-Alarm Rate", f"{sm['false_alarm_rate_pct']}%")
+            c2.metric("False-Alarm Rate", f"{sm['false_alarm_rate_pct']}%")
+            c3.metric("Branch Localization", f"{sm['correct_branch_localization_rate_pct']}%")
             c4.metric("Classification Acc", f"{sm['event_classification_accuracy_pct']}%")
             c5.metric("Avg Delay", f"{sm['avg_detection_delay_min']} min")
+            c6.metric("Median Delay", f"{sm['median_detection_delay_min']} min")
 
-            per_ev_df = pd.DataFrame(eval_data["per_event_breakdown"]).rename(
-                columns={
-                    "event_type": "Event Type",
-                    "count": "Runs",
-                    "detection_or_false_alarm_rate_pct": "Detection / FA (%)",
-                    "localization_rate_pct": "Localization (%)",
-                    "classification_accuracy_pct": "Classification Acc (%)",
-                    "avg_delay_min": "Avg Delay (min)",
-                }
+            tbl_col, cm_col = st.columns([1.3, 1.0])
+            with tbl_col:
+                st.markdown("**Per-Event Detection & Delay Breakdown**")
+                per_ev_df = pd.DataFrame(eval_data["per_event_breakdown"]).rename(
+                    columns={
+                        "event_type": "Event Type",
+                        "count": "Runs",
+                        "detection_or_false_alarm_rate_pct": "Detection / FA (%)",
+                        "localization_rate_pct": "Localization (%)",
+                        "classification_accuracy_pct": "Classification Acc (%)",
+                        "avg_delay_min": "Avg Delay (min)",
+                    }
+                )
+                st.dataframe(per_ev_df, width="stretch", hide_index=True)
+
+            with cm_col:
+                st.markdown("**Confusion Matrix (True vs Predicted)**")
+                cm = eval_data.get("confusion_matrix")
+                if cm:
+                    short_lbls = [
+                        {"no_event": "no_ev", "fiber_cut": "cut", "water_ingress": "water", "heat_drift": "heat", "construction_vibration": "vib"}.get(x, x)
+                        for x in cm["labels"]
+                    ]
+                    cm_mat = np.array(cm["matrix"], dtype=int)
+                    cm_fig = go.Figure(
+                        go.Heatmap(
+                            z=cm_mat,
+                            x=short_lbls,
+                            y=short_lbls,
+                            text=cm_mat.astype(str),
+                            texttemplate="%{text}",
+                            textfont=dict(size=13, family="JetBrains Mono"),
+                            colorscale="Tealgrn",
+                            showscale=False,
+                        )
+                    )
+                    cm_fig.update_layout(
+                        paper_bgcolor=BG_CARD,
+                        plot_bgcolor=BG_MAIN,
+                        height=255,
+                        margin=dict(l=10, r=10, t=12, b=10),
+                        xaxis=dict(title="Predicted", side="bottom"),
+                        yaxis=dict(title="True", autorange="reversed"),
+                        font=dict(color=TEXT_PRIMARY),
+                    )
+                    st.plotly_chart(cm_fig, width="stretch", config={"displayModeBar": False})
+
+            st.info(
+                f"**How detection delay is calculated:** {eval_data.get('delay_explanation', '')}"
             )
-            st.dataframe(per_ev_df, width="stretch", hide_index=True)
 
         st.divider()
 
         # Sensing Confidence Score & Blind Spots
         st.markdown("### 🎯 Branch Sensing Confidence Score & Blind Spots")
-        st.caption(
-            "Formula: `Confidence(b) = 100 * (1 - exp(-N_b / 3)) * (SNR_b / (SNR_b + 3))` for `N_b >= 2`, and `0%` for `N_b < 2`."
+        st.markdown(
+            "Formula: `Confidence(b) = 100 * (1 - exp(-N_b / 3)) * (SNR_b / (SNR_b + 3))` "
+            "where `SNR_b = (3.0 * sqrt(N_b)) / sigma_noise` for `N_b >= 2`, and **`0%` (Blind Spot)** when `N_b < 2`."
         )
-        conf_df = det.branch_confidence.sort_values(["confidence_pct", "branch_id"])
-        conf_col1, conf_col2 = st.columns([1.4, 1.0])
+        conf_df = det.branch_confidence.sort_values(["confidence_pct", "branch_id"]).copy()
+        conf_df["blind_spot_flag"] = conf_df["blind_spot"].map(
+            lambda b: "BLIND SPOT" if b else "OK"
+        )
+        conf_col1, conf_col2 = st.columns([1.25, 1.0])
         with conf_col1:
             conf_fig = go.Figure(
                 go.Bar(
@@ -1030,19 +1162,28 @@ def main() -> None:
             conf_fig.update_layout(
                 paper_bgcolor=BG_CARD,
                 plot_bgcolor=BG_MAIN,
-                height=290,
+                height=310,
                 margin=dict(l=12, r=12, t=24, b=12),
                 yaxis=dict(title="Confidence (%)", range=[0, 100], gridcolor="rgba(148,163,184,0.08)"),
-                xaxis=dict(title="Distribution Branch (SPL2_*)", showticklabels=False),
+                xaxis=dict(title="All 64 Branches (weakest to strongest)", showticklabels=False),
                 font=dict(color=TEXT_PRIMARY),
             )
             st.plotly_chart(conf_fig, width="stretch", config={"displayModeBar": False})
         with conf_col2:
-            blind_df = conf_df[conf_df["ont_count"] < 6][
-                ["branch_id", "feeder_id", "ont_count", "confidence_pct", "tier"]
-            ]
-            st.markdown("**Lowest-Confidence / Blind-Spot Branches**")
-            st.dataframe(blind_df, width="stretch", hide_index=True)
+            all_branches_tbl = conf_df[
+                ["branch_id", "feeder_id", "ont_count", "confidence_pct", "tier", "blind_spot_flag"]
+            ].rename(
+                columns={
+                    "branch_id": "Branch",
+                    "feeder_id": "Feeder",
+                    "ont_count": "ONTs",
+                    "confidence_pct": "Confidence (%)",
+                    "tier": "Tier",
+                    "blind_spot_flag": "Status",
+                }
+            )
+            st.markdown("**All 64 Branches (Sorted Weakest First — Blind Spots Highlighted)**")
+            st.dataframe(all_branches_tbl, width="stretch", hide_index=True, height=310)
 
         st.divider()
 

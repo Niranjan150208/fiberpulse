@@ -229,8 +229,12 @@ def classify_branch_signature(
     step_jump = float(np.max(onset_drops) - np.min(onset_drops)) if len(onset_drops) >= 2 else 0.0
     onset_reboots = int(np.sum(reboots[onset_mask])) if onset_mask.any() else 0
 
-    # 1. Fiber cut: large sudden step drop to LOS and/or multi-ONT reboot spike
-    if peak_drop >= 14.0 and (step_jump >= 10.0 or onset_reboots >= max(2, int(0.35 * branch_ont_count))):
+    # 1. Fiber cut: large sudden step drop to LOS, sustained >=12 dB loss, or multi-ONT reboot spike
+    if peak_drop >= 14.0 and (
+        step_jump >= 10.0
+        or float(np.median(post_drops)) >= 12.0
+        or onset_reboots >= max(2, int(0.35 * branch_ont_count))
+    ):
         return "fiber_cut"
 
     # 2. Construction vibration: drops repeatedly spike and recover toward baseline
@@ -268,6 +272,7 @@ def build_mock_ticket(alert: BranchAlert, scenario_seed: int = 42) -> Dict[str, 
     severity = "CRITICAL" if alert.predicted_event_type == "fiber_cut" else "WARNING"
     return {
         "mode": "MOCK_SIMULATED_DISPATCH",
+        "dispatch_notice": "MOCK — not sent to a real controller",
         "target_system": "PON Domain Controller (Mock)",
         "simulated": True,
         "ticket_id": f"FP-{scenario_seed:04d}-{alert.branch_id}-M{alert.minute:03d}",

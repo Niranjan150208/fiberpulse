@@ -285,8 +285,8 @@ def _apply_fault_arrays(
         per_ont_scale = float(rng.uniform(0.88, 1.12))
 
         if fault.event_type == "fiber_cut":
-            # Sudden permanent loss of signal
-            drop_mag = 24.0 * sev * per_ont_scale
+            # Sudden permanent loss of signal (a physical fiber break always drops to near LOS)
+            drop_mag = max(18.0, 26.0 * sev) * per_ont_scale
             rx_drop[idx, active] += drop_mag
             # Reboot flag trips when the ONT loses optical sync
             if fault.start_min < duration_min:
@@ -309,7 +309,7 @@ def _apply_fault_arrays(
         elif fault.event_type == "heat_drift":
             # Slow smooth drift peaking gently over ~45-60 minutes
             period = 90.0
-            drift_peak = 2.6 * sev * per_ont_scale
+            drift_peak = 2.4 * sev * per_ont_scale
             drift = drift_peak * np.sin(np.pi * np.minimum(elapsed, period) / period)
             rx_drop[idx, active] += drift[active]
             fec_extra[idx, active] += drift[active] * 4.0
@@ -341,6 +341,8 @@ def simulate_scenario(
     noise_std_db: float = config.BASELINE_NOISE_STD_DB,
     severity: float = 1.0,
     secondary_fault: Optional[FaultSpec] = None,
+    unusual_ont_frac: float = 0.0,
+    stress_artifacts: bool = False,
 ) -> ScenarioResult:
     """
     Simulate 1-minute telemetry across all ONTs in the PON graph.
@@ -378,6 +380,31 @@ def simulate_scenario(
     # Kept very small (0.0004/min/ONT) to test false-alarm resistance
     random_home_reboots = rng.random((num_onts, duration_min)) < 0.0004
     reboots[random_home_reboots] = 1
+
+    # Optional realism stress: unusual per-ONT baselines (noisy/drifting home drops)
+    if unusual_ont_frac > 0.0:
+        n_unusual = max(1, int(round(num_onts * unusual_ont_frac)))
+        unusual_idx = rng.choice(num_onts, size=n_unusual, replace=False)
+        for u_idx in unusual_idx:
+            # Extra baseline noise + gradual indoor patch-cord bend drift
+            rx_noise[u_idx] += rng.normal(0.0, noise_std_db * 1.6, size=duration_min)
+            drift_dir = float(rng.choice([-1.0, 1.0]))
+            rx_drop[u_idx] += drift_dir * np.linspace(0.0, float(rng.uniform(0.6, 1.4)), duration_min)
+            fec_extra[u_idx] += rng.integers(0, 6, size=duration_min)
+
+    # Optional local power-strip / street-pole flicker on 2-4 homes of a random sparse branch
+    if stress_artifacts and rng.random() < 0.14:
+        flicker_branch = str(rng.choice(list_branches(graph, level="SPL2")))
+        b_onts = get_branch_onts(graph, flicker_branch)
+        k_homes = min(len(b_onts), int(rng.integers(2, 5)))
+        if k_homes >= 2:
+            chosen = rng.choice(b_onts, size=k_homes, replace=False)
+            t_hit = int(rng.integers(25, max(26, duration_min - 10)))
+            dur_hit = int(rng.integers(2, 5))
+            for oid in chosen:
+                o_i = ont_id_to_idx[str(oid)]
+                rx_drop[o_i, t_hit : t_hit + dur_hit] += float(rng.uniform(1.4, 2.8))
+                reboots[o_i, t_hit] = 1
 
     # Apply primary fault
     if event_type != "no_event" and target_branch is not None and start_min is not None:

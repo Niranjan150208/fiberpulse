@@ -1,28 +1,28 @@
 # FiberPulse Evaluation Results (Simulated Data)
 
 - **Scenarios evaluated:** 120 (96 fault runs, 24 no-event runs)
-- **Generated UTC:** `2026-12-11T14:28:26Z`
+- **Generated UTC:** `2026-12-11T15:32:08Z`
 - **Stress conditions:** Gaussian noise `0.22–0.90 dB`, severity `0.60–1.30x`, 20% overlapping secondary events, includes 1-ONT blind-spot branch
 
 ## Summary Metrics
 
 | Metric | Value | Notes |
 | :--- | ---: | :--- |
-| Detection Rate | **92.7%** | Across all 96 fault runs |
-| Correct-Branch Localization Rate | **91.7%** | 98.9% conditioned on detected runs |
-| False-Alarm Rate | **0.0%** | Across 24 no-event runs |
-| Event-Classification Accuracy | **88.5%** | 95.5% conditioned on detected runs |
-| Average Detection Delay | **5.47 min** | Median: 6.0 min (1-min polling) |
+| Detection Rate | **96.9%** | Across all 96 fault runs |
+| Correct-Branch Localization Rate | **93.8%** | 96.8% conditioned on detected runs |
+| False-Alarm Rate | **8.3%** | Across 24 no-event runs |
+| Event-Classification Accuracy | **92.7%** | 95.7% conditioned on detected runs |
+| Average Detection Delay | **6.78 min** | Median: 7.0 min (1-min polling) |
 
 ## Per-Event Breakdown
 
 | Event Type | Runs | Detection / FA Rate | Localization Rate | Classification Acc | Avg Delay (min) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| `no_event` | 24 | 0.0% (FA) | — | 100.0% | — |
+| `no_event` | 24 | 8.3% (FA) | — | 91.7% | — |
 | `fiber_cut` | 24 | 95.8% | 95.8% | 95.8% | 0.0 |
-| `water_ingress` | 24 | 100.0% | 100.0% | 100.0% | 8.42 |
-| `heat_drift` | 24 | 95.8% | 95.8% | 79.2% | 11.61 |
-| `construction_vibration` | 24 | 79.2% | 75.0% | 79.2% | 0.95 |
+| `water_ingress` | 24 | 100.0% | 100.0% | 91.7% | 10.33 |
+| `heat_drift` | 24 | 100.0% | 95.8% | 91.7% | 13.88 |
+| `construction_vibration` | 24 | 91.7% | 83.3% | 91.7% | 2.27 |
 
 ## Honest Limits
 

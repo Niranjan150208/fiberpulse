@@ -1,4 +1,6 @@
-"""Phase 4 verification tests for dashboard figure builders and cost/eval helpers."""
+"""Phase 4 verification tests for dashboard figures, 4-fault demo flow, and exports."""
+
+from pathlib import Path
 
 from app import (
     build_network_map_figure,
@@ -15,6 +17,8 @@ def test_load_eval_results_and_missing_fallback(tmp_path):
     assert err is None
     assert data is not None
     assert data["num_scenarios"] >= 100
+    assert "confusion_matrix" in data
+    assert "delay_explanation" in data
 
     missing_data, missing_err = load_eval_results(tmp_path / "does_not_exist.json")
     assert missing_data is None
@@ -37,21 +41,39 @@ def test_cost_comparison_math():
     assert c["savings_pct"] > 90.0
 
 
-def test_plotly_figures_render_cleanly():
+def test_all_four_fault_demo_flows_and_figures():
     graph = build_pon_topology(seed=42)
-    sim = simulate_scenario(
-        graph, event_type="fiber_cut", target_branch="SPL2_18", start_min=40, seed=42
-    )
-    det = run_detection_pipeline(graph, sim.telemetry, seed=42)
-    tm_42 = det.telemetry_annotated[det.telemetry_annotated["minute"] == 42]
+    for ev in ["fiber_cut", "water_ingress", "heat_drift", "construction_vibration"]:
+        sim = simulate_scenario(
+            graph, event_type=ev, target_branch="SPL2_18", start_min=40, seed=42
+        )
+        det = run_detection_pipeline(graph, sim.telemetry, seed=42)
+        assert det.detected is True, f"{ev} failed to trigger"
+        assert det.predicted_branch == "SPL2_18"
+        assert det.predicted_event_type == ev
+        assert det.first_alert_min is not None and det.first_alert_min >= 40
+        assert len(det.minute_alerts) >= 1
 
-    map_fig = build_network_map_figure(graph, tm_42, faulty_branch=det.predicted_branch)
-    assert len(map_fig.data) >= 4
+        check_min = min(119, det.first_alert_min + (1 if ev == "fiber_cut" else 4))
+        tm = det.telemetry_annotated[det.telemetry_annotated["minute"] == check_min]
+        map_fig = build_network_map_figure(
+            graph, tm, faulty_branch=det.predicted_branch, fault_label=ev.upper()
+        )
+        assert len(map_fig.data) >= 4
 
-    ts_fig = build_timeseries_figure(
-        det.telemetry_annotated,
-        focus_branch="SPL2_18",
-        current_minute=42,
-        alert_minute=det.first_alert_min,
-    )
-    assert len(ts_fig.data) >= 3
+        ts_fig = build_timeseries_figure(
+            det.telemetry_annotated,
+            focus_branch="SPL2_18",
+            current_minute=check_min,
+            alert_minute=det.first_alert_min,
+            fault_onset_minute=sim.start_min,
+        )
+        assert len(ts_fig.data) >= 3
+
+
+def test_slide_exports_exist():
+    exports_dir = Path(__file__).resolve().parent.parent / "exports"
+    for fname in ["results.csv", "results_table.png", "fault_demo.png", "confidence_map.png"]:
+        p = exports_dir / fname
+        assert p.exists(), f"Missing exported asset: {p}"
+        assert p.stat().st_size > 0

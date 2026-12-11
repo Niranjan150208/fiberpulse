@@ -61,9 +61,9 @@ def run_evaluation(
         ev_type = event_cycle[i % len(event_cycle)]
         scen_seed = int(seed + 1000 + i)
 
-        # Harder realistic conditions: vary noise, severity, branch, and overlaps
-        noise_std = float(rng.uniform(0.22, 0.90))
-        severity = float(rng.uniform(0.60, 1.30))
+        # Harder realistic conditions: wider noise, smaller mild faults, overlaps, unusual ONT baselines
+        noise_std = float(rng.uniform(0.28, 1.10))
+        severity = float(rng.uniform(0.35, 1.25))
         target_branch = None
         start_min = None
         secondary_fault = None
@@ -72,8 +72,8 @@ def run_evaluation(
             target_branch = str(rng.choice(all_branches))
             start_min = int(rng.integers(25, 72))
 
-            # Add an overlapping minor event on a different branch in ~20% of fault runs
-            if rng.random() < 0.20:
+            # Add an overlapping minor event on a different branch in ~25% of fault runs
+            if rng.random() < 0.25:
                 other_branches = [b for b in all_branches if b != target_branch]
                 sec_branch = str(rng.choice(other_branches))
                 sec_type = str(rng.choice(["heat_drift", "construction_vibration"]))
@@ -82,7 +82,7 @@ def run_evaluation(
                     event_type=sec_type,
                     target_branch=sec_branch,
                     start_min=sec_start,
-                    severity=float(rng.uniform(0.50, 0.85)),
+                    severity=float(rng.uniform(0.45, 0.85)),
                 )
 
         sim = simulate_scenario(
@@ -95,6 +95,8 @@ def run_evaluation(
             noise_std_db=noise_std,
             severity=severity,
             secondary_fault=secondary_fault,
+            unusual_ont_frac=0.05,
+            stress_artifacts=True,
         )
 
         det = run_detection_pipeline(
@@ -208,6 +210,19 @@ def run_evaluation(
                 }
             )
 
+    # Confusion matrix across all event types (missed faults map to 'no_event')
+    cm_labels = list(config.EVENT_TYPES)
+    label_to_idx = {lbl: idx for idx, lbl in enumerate(cm_labels)}
+    cm_matrix = [[0 for _ in cm_labels] for _ in cm_labels]
+    for rec in scenario_records:
+        true_lbl = str(rec["true_event_type"])
+        if true_lbl == "no_event":
+            pred_lbl = str(rec["predicted_event_type"]) if rec["false_alarm"] else "no_event"
+        else:
+            pred_lbl = str(rec["predicted_event_type"]) if rec["valid_detection"] else "no_event"
+        if true_lbl in label_to_idx and pred_lbl in label_to_idx:
+            cm_matrix[label_to_idx[true_lbl]][label_to_idx[pred_lbl]] += 1
+
     elapsed_sec = round(time.perf_counter() - t0, 2)
 
     results = {
@@ -219,9 +234,11 @@ def run_evaluation(
         "num_no_event_scenarios": int(len(no_ev_df)),
         "runtime_seconds": elapsed_sec,
         "conditions": {
-            "noise_std_db_range": [0.22, 0.90],
-            "severity_range": [0.60, 1.30],
-            "overlapping_fault_probability": 0.20,
+            "noise_std_db_range": [0.28, 1.10],
+            "severity_range": [0.35, 1.25],
+            "overlapping_fault_probability": 0.25,
+            "unusual_ont_fraction": 0.05,
+            "local_home_power_flicker_stress": True,
             "includes_1_ont_blind_spot_branch": True,
         },
         "summary_metrics": {
@@ -233,6 +250,15 @@ def run_evaluation(
             "classification_accuracy_given_detected_pct": classification_acc_det_pct,
             "avg_detection_delay_min": avg_delay_min,
             "median_detection_delay_min": median_delay_min,
+        },
+        "delay_explanation": (
+            "Detection delay is (first_alert_minute - true_fault_onset_minute). "
+            "It is often more than 1 minute because FiberPulse computes features over a 5-minute rolling window "
+            "and waits for multi-ONT branch consensus to avoid false alarms from 1-minute noise spikes."
+        ),
+        "confusion_matrix": {
+            "labels": cm_labels,
+            "matrix": cm_matrix,
         },
         "per_event_breakdown": per_event,
         "honest_limits": HONEST_LIMITS,

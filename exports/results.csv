@@ -1,0 +1,7 @@
+scope,runs,detection_or_false_alarm_pct,false_alarm_rate_pct,localization_rate_pct,classification_accuracy_pct,avg_delay_min,median_delay_min
+OVERALL_SUMMARY,120,96.9,8.3,93.8,92.7,6.78,7.0
+no_event,24,8.3,8.3,,91.7,,
+fiber_cut,24,95.8,,95.8,95.8,0.0,
+water_ingress,24,100.0,,100.0,91.7,10.33,
+heat_drift,24,100.0,,95.8,91.7,13.88,
+construction_vibration,24,91.7,,83.3,91.7,2.27,

@@ -15,6 +15,7 @@
 | [`simulator.py`](simulator.py) | **Phase 1:** NetworkX PON tree (`1 OLT -> 8 SPL1 -> 64 SPL2 -> 500 ONTs`) with synthetic map coordinates, power-budget Rx baselines, Gaussian noise, and 4 fault signatures + `no_event`. |
 | [`detector.py`](detector.py) | **Phase 2:** Per-ONT rolling-window features, Isolation Forest anomaly detector, graph-based branch localization, signature classifier, Sensing Confidence Score, and mock JSON ticket builder. |
 | [`evaluate.py`](evaluate.py) | **Phase 3:** Runs 120 randomized scenarios (including `no_event` and overlapping/noisy stress runs) and writes `results.json` and `results_table.md`. |
+| [`export_assets.py`](export_assets.py) | Exports dark-theme slide graphics (`results_table.png`, `fault_demo.png`, `confidence_map.png`, `results.csv`) to `/exports` from real runs. |
 | [`app.py`](app.py) | **Phase 4:** Dark-mode Streamlit + Plotly dashboard with interactive PON map, time-series replay slider, one-click **Inject Fault**, mock domain-controller ticket, Phase 3 results, cost assumptions, and honest limits. |
 | [`run.py`](run.py) | Single-command launcher (`python run.py`). |
 | [`results.json`](results.json) / [`results_table.md`](results_table.md) | Real computed Phase 3 evaluation outputs (120 simulated scenarios). |
@@ -71,6 +72,9 @@ Optional commands:
 # Re-run the 120-scenario Phase 3 evaluation
 .\.venv\Scripts\python.exe evaluate.py --scenarios 120
 
+# Export slide-ready PNGs and CSV to /exports
+.\.venv\Scripts\python.exe export_assets.py
+
 # Run all automated tests
 .\.venv\Scripts\python.exe -m pytest tests/ -v
 ```
@@ -79,15 +83,17 @@ Optional commands:
 
 ## Observed Phase 3 Results (120 Simulated Scenarios)
 
-Run under challenging randomized conditions (`noise_std_db` in `0.22–0.90 dB`, fault severity `0.60–1.30x`, `20%` overlapping secondary events, and inclusion of the 1-ONT blind-spot branch):
+Run under challenging randomized conditions (`noise_std_db` in `0.28–1.10 dB`, fault severity `0.35–1.25x`, `25%` overlapping secondary events, `5%` unusual ONT baselines, local multi-home power flicker stress, and inclusion of the 1-ONT blind-spot branch):
 
 | Metric | Result |
 | :--- | ---: |
-| **Detection Rate** | **92.7%** |
-| **Correct-Branch Localization Rate** | **91.7%** (98.9% when detected) |
-| **False-Alarm Rate (`no_event` runs)** | **0.0%** |
-| **Event-Classification Accuracy** | **88.5%** (95.5% when detected) |
-| **Average Detection Delay** | **5.47 min** (median `6.0 min`) |
+| **Detection Rate** | **96.9%** |
+| **False-Alarm Rate (`no_event` runs)** | **8.3%** |
+| **Correct-Branch Localization Rate** | **93.8%** (96.8% when detected) |
+| **Event-Classification Accuracy** | **92.7%** (95.7% when detected) |
+| **Average Detection Delay** | **6.78 min** (median `7.0 min`) |
+
+**How detection delay is calculated:** `first_alert_minute - true_fault_onset_minute`. It is greater than 1 minute for gradual faults (`water_ingress`, `heat_drift`) because FiberPulse computes rolling features over a 5-minute window and requires multi-ONT branch consensus before alerting.
 
 See [`results_table.md`](results_table.md) for the full per-event breakdown (`fiber_cut`, `water_ingress`, `heat_drift`, `construction_vibration`, `no_event`).
 
